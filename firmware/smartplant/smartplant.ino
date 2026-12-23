@@ -7,7 +7,7 @@
 #include <DHT.h>
 
 #define API_URL "https://smartplant.web.id/api/telemetry"
-#define DEVICE_TOKEN  "GANTI_TOKEN_ACAK_MINIMAL_32_KARAKTER";
+#define DEVICE_TOKEN "ISI_TOKEN_DEVICE"
 #define SOIL 34
 #define DHT_22 4
 #define RELAY 27
@@ -17,10 +17,9 @@
 char ssid[] = "NAMA_WIFI";
 char pass[] = "PASSWORD";
 
-const unsigned long DELAY_SOIL = 300000;   // baca & kirim tanah: 5 menit
+const unsigned long DELAY_SOIL = 300000;   // baca sensor tanah: 5 menit
 const unsigned long DELAY_DHT = 300000;    // baca DHT22: 5 menit
-const unsigned long DELAY_POMPA = 2000;    // saat pompa ON, cek tanah tiap 2 detik
-const unsigned long BATAS_POMPA = 60000;   // pengaman: pompa maksimal menyala 60 detik
+const unsigned long DELAY_CEK = 2000;      // cek ADC agar kering/basah cepat terdeteksi
 
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 DHT dht(DHT_22, DHT22);
@@ -28,9 +27,9 @@ int adc = 0;
 float suhu = 0, lembap = 0;
 bool pompa = false;
 bool pompaSebelumnya = false;   // untuk mendeteksi pompa ON/OFF berubah
-bool rusak = false;             // true = pengaman aktif, pompa dikunci OFF sampai ESP32 direset
 String kondisi = "LEMBAB";
-unsigned long terakhirTanah = 0, terakhirDHT = 0, terakhirKirim = 0, mulaiPompa = 0;
+String kondisiSebelumnya = "LEMBAB";
+unsigned long terakhirTanah = 0, terakhirDHT = 0, terakhirKirim = 0;
 
 // Baca tanah, atur pompa dan LED
 void cekTanah() {
@@ -39,24 +38,16 @@ void cekTanah() {
   if (adc >= 3200) kondisi = "KERING";
   if (adc <= 1100) kondisi = "BASAH";
 
-  if (rusak == false) {
-    if (kondisi == "KERING" && pompa == false) {   // pompa baru mau menyala
-      pompa = true;
-      mulaiPompa = millis();
-    }
-    if (kondisi == "BASAH") {
-      pompa = false;
-    }
-    if (pompa && millis() - mulaiPompa >= BATAS_POMPA) {   // terlalu lama, tanah tidak kunjung basah
-      pompa = false;
-      rusak = true;
-    }
+  if (kondisi == "KERING" && pompa == false) {
+    pompa = true;
   }
-  if (rusak) kondisi = "CEK POMPA";
+  if (kondisi == "BASAH") {
+    pompa = false;
+  }
 
   digitalWrite(RELAY, pompa ? LOW : HIGH);   // relay aktif LOW
   digitalWrite(LED_BASAH, kondisi == "BASAH");
-  digitalWrite(LED_KERING, kondisi == "KERING" || rusak);
+  digitalWrite(LED_KERING, kondisi == "KERING");
   terakhirTanah = millis();
 }
 
@@ -88,7 +79,7 @@ void kirimKeWebsite() {
   String h = isnan(lembap) ? "null" : String(lembap, 1);
   String data = "{\"soil_adc\":" + String(adc) + ",\"temperature\":" + t + ",\"humidity\":" + h;
   data += ",\"pump_on\":" + String(pompa ? "true" : "false");
-  data += ",\"pump_fault\":" + String(rusak ? "true" : "false");
+  data += ",\"pump_fault\":false";
   data += ",\"uptime_ms\":" + String(millis()) + "}";
   WiFiClientSecure client;
   client.setInsecure();   // demo: identitas server tidak diverifikasi
@@ -116,25 +107,28 @@ void setup() {
   WiFi.begin(ssid, pass);      // tidak ditunggu, supaya pompa tetap jalan
   cekTanah();                  // tanah dibaca dulu agar pompa langsung diatur
   pompaSebelumnya = pompa;
+  kondisiSebelumnya = kondisi;
   delay(2000);                 // DHT22 butuh jeda 2 detik setelah menyala
   bacaDHT();
   tampilOLED();
-  terakhirKirim = millis() - DELAY_SOIL;   // anggap sudah 5 menit, supaya kirim pertama langsung
+  terakhirKirim = millis() - DELAY_SOIL;   // kirim pertama segera
 }
 
 void loop() {
   unsigned long sekarang = millis();
 
-  bool perluBacaTanah = (sekarang - terakhirTanah >= DELAY_SOIL);
-  if (pompa && sekarang - terakhirTanah >= DELAY_POMPA) perluBacaTanah = true;
+  bool perluBacaTanah = sekarang - terakhirTanah >= DELAY_SOIL;
+  if (sekarang - terakhirTanah >= DELAY_CEK) perluBacaTanah = true;
   if (perluBacaTanah) {
     cekTanah();
     tampilOLED();
     Serial.printf("ADC: %d | %s | Pompa: %s\n", adc, kondisi.c_str(), pompa ? "ON" : "OFF");
-    if (pompa != pompaSebelumnya) {   // pompa baru menyala / baru mati -> langsung lapor
+    bool kondisiPenting = kondisi == "KERING" || kondisi == "BASAH";
+    if (pompa != pompaSebelumnya || (kondisi != kondisiSebelumnya && kondisiPenting)) {
       kirimKeWebsite();
-      pompaSebelumnya = pompa;
     }
+    pompaSebelumnya = pompa;
+    kondisiSebelumnya = kondisi;
   }
 
   if (sekarang - terakhirDHT >= DELAY_DHT) {

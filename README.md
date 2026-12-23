@@ -48,7 +48,7 @@ Nilai **1100 termasuk basah**, sedangkan **3200 termasuk kering**, sehingga tida
 3. Pompa berhenti saat tanah mencapai kondisi basah, yaitu ADC **≤1100**.
 4. Jika pompa sejak awal mati dan tanah masih lembap, pompa tetap mati.
 
-Saat pompa menyala, tanah diperiksa setiap 2 detik sampai mencapai kondisi basah. Firmware saat ini tidak memiliki batas durasi pompa; pastikan air tersedia dan awasi perangkat saat pengujian. Proses koneksi internet dapat menunda pembacaan sensor.
+Saat pompa menyala, tanah diperiksa setiap 2 detik sampai mencapai kondisi basah. Pengaman mematikan pompa setelah 60 detik jika tanah belum basah, lalu mengunci pompa sampai ESP32 direset. Pastikan air tersedia dan awasi perangkat saat pengujian.
 
 ## Menggunakan perangkat
 
@@ -67,7 +67,7 @@ Firmware utama berada di [`firmware/smartplant/smartplant.ino`](firmware/smartpl
 | LED kering | GPIO32 |
 | OLED SDA / SCL | GPIO21 / GPIO22 |
 
-Data pertama dikirim saat Wi-Fi tersambung, lalu setiap 5 menit. Website diperbarui otomatis setiap 1 menit dan menganggap perangkat offline setelah 12 menit tanpa kiriman. Riwayat disimpan saat data diterima, maksimal satu pembacaan per menit. Status pompa mengikuti kiriman terakhir; penyiraman yang selesai di antara dua kiriman dapat tidak tercatat. Data selama koneksi terputus tidak dikirim ulang.
+Saat kondisi lembap, data dikirim setiap 5 menit. Saat tanah menjadi kering atau basah, data dikirim segera agar status pompa cepat terlihat. Website diperbarui otomatis setiap 10 detik dan menganggap perangkat offline setelah 5 menit 30 detik tanpa kiriman. Riwayat disimpan saat data diterima, maksimal satu pembacaan per menit. Data selama koneksi terputus tidak dikirim ulang.
 
 Referensi versi Blynk tersedia terpisah di [`firmware/smartplant_wifi_blynk/`](firmware/smartplant_wifi_blynk/).
 

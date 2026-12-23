@@ -135,17 +135,18 @@ function heading(title: string) {
 }
 
 function overview() {
-  const r = latest.reading;
-  const stale = !latest.online || cached;
-  const state = r ? soilState(r.soil_adc) : 'Menunggu data';
+  const online = latest.online && !cached;
+  const r = online ? latest.reading : null;
+  const stale = !online;
+  const state = r ? soilState(r.soil_adc) : online ? 'Menunggu data' : 'Offline';
   return `${heading('Monitoring tanaman')}
     <section class="device-summary" aria-label="Status perangkat"><strong>${icon('leaf')} Smart Plant 01</strong>${statusPill()}<span>${longDate.format(Date.now())}</span></section>
-    <section class="section-heading"><div><h2>Data sensor</h2><p>${r ? `Pembacaan terakhir ${fullTime.format(r.recorded_at)} WIB${stale ? ' · bukan data langsung' : ''}` : 'Menunggu kiriman pertama dari ESP32.'}</p></div><span class="small-label">${icon('refresh')} Setiap 5 menit</span></section>
+    <section class="section-heading"><div><h2>Data sensor</h2><p>${r ? `Pembacaan terakhir ${fullTime.format(r.recorded_at)} WIB` : stale ? 'Perangkat offline. Menunggu kiriman ESP32.' : 'Menunggu kiriman pertama dari ESP32.'}</p></div><span class="small-label">${icon('refresh')} Setiap 5 menit · kering/basah segera</span></section>
     <section class="metrics" aria-label="Pembacaan sensor terbaru">
-      ${stat('drop', 'Kondisi tanah', r ? number.format(r.soil_adc) : '—', 'ADC', state, r ? 'Semakin rendah, semakin basah' : 'Sensor kelembapan tanah', 'soil')}
-      ${stat('temp', 'Suhu udara', r?.temperature != null ? number.format(r.temperature) : '—', '°C', 'DHT22', r?.temperature == null ? 'Belum ada pembacaan valid' : 'Suhu lingkungan tanaman', 'temperature')}
-      ${stat('air', 'Kelembapan udara', r?.humidity != null ? number.format(r.humidity) : '—', '%', 'DHT22', r?.humidity == null ? 'Belum ada pembacaan valid' : 'Kelembapan relatif udara', 'humidity')}
-      ${stat('pump', 'Pompa air', r ? r.pump_fault ? 'Terhenti' : r.pump_on ? 'Menyiram' : 'Istirahat' : '—', '', r?.pump_fault ? 'Pengaman aktif' : 'Otomatis', r?.pump_fault ? 'Periksa sistem, lalu reset ESP32' : r?.pump_on ? 'Menyala hingga ADC ≤ 1100' : 'Menyala saat ADC ≥ 3200', 'pump')}
+      ${stat('drop', 'Kondisi tanah', r ? number.format(r.soil_adc) : '—', 'ADC', online ? state : 'Offline', r ? 'Semakin rendah, semakin basah' : '', 'soil')}
+      ${stat('temp', 'Suhu udara', r?.temperature != null ? number.format(r.temperature) : '—', '°C', online ? 'DHT22' : 'Offline', online && r?.temperature == null ? 'Belum ada pembacaan valid' : '', 'temperature')}
+      ${stat('air', 'Kelembapan udara', r?.humidity != null ? number.format(r.humidity) : '—', '%', online ? 'DHT22' : 'Offline', online && r?.humidity == null ? 'Belum ada pembacaan valid' : '', 'humidity')}
+      ${stat('pump', 'Pompa air', r ? r.pump_fault ? 'Terhenti' : r.pump_on ? 'Menyiram' : 'Istirahat' : 'Offline', '', online ? r?.pump_fault ? 'Pengaman aktif' : 'Otomatis' : 'Offline', online && r?.pump_fault ? 'Periksa sistem, lalu reset ESP32' : online && r?.pump_on ? 'Menyala hingga ADC ≤ 1100' : online ? 'Menyala saat ADC ≥ 3200' : '', 'pump')}
     </section>
     <div class="section-heading trend-heading"><div><h2>Grafik sensor</h2></div><button class="text-button" data-page="history">Riwayat lengkap ${icon('arrow')}</button></div>
     ${filters()}
@@ -154,7 +155,7 @@ function overview() {
 
 function stat(symbol: string, title: string, value: string, unit: string, badge: string, note: string, type: string) {
   const watering = type === 'pump' && value === 'Menyiram' && latest.online && !cached;
-  return `<article class="card stat-card ${type}${watering ? ' is-watering' : ''}"><div class="stat-top"><span class="icon-box">${icon(symbol)}</span><span class="stat-tag">${badge}</span></div><h3>${title}</h3><div class="stat-value ${type === 'pump' ? 'word-value' : ''}">${value}<span>${unit}</span></div>${badge === 'Pengaman aktif' ? `<p>${note}</p>` : ''}</article>`;
+  return `<article class="card stat-card ${type}${watering ? ' is-watering' : ''}"><div class="stat-top"><span class="icon-box">${icon(symbol)}</span><span class="stat-tag">${badge}</span></div><h3>${title}</h3><div class="stat-value ${type === 'pump' ? 'word-value' : ''}">${value}<span>${unit}</span></div>${note ? `<p>${note}</p>` : ''}</article>`;
 }
 
 function filters() {
@@ -234,7 +235,7 @@ function aboutPage() {
   <section class="card about-intro"><div><h2>Smart Plant ESP32</h2><p>Smart Plant membaca kondisi tanah, suhu, dan kelembapan udara. ESP32 mengambil keputusan penyiraman secara lokal, sementara website ini menjadi jendela untuk melihat kondisi serta riwayatnya.</p><div class="tech-tags"><span>ESP32</span><span>Vite + TypeScript</span><span>Cloudflare Workers</span><span>D1</span><span>PWA</span></div></div>${plant}</section>
   <div class="about-grid"><section class="card about-card"><span class="icon-box">${icon('drop')}</span><h3>Penyiraman dengan hysteresis</h3><ol class="logic-list"><li><strong>ADC ≥ 3200</strong><span>Tanah kering. Pompa mulai menyiram.</span></li><li><strong>ADC 1101–3199</strong><span>Status pompa dipertahankan, tidak berulang ON/OFF.</span></li><li><strong>ADC ≤ 1100</strong><span>Tanah basah. Pompa berhenti.</span></li></ol><p class="fine-print">Saat pompa menyala, ESP32 memeriksa tanah setiap 2 detik. Status di website mengikuti kiriman terakhir, bukan kondisi langsung.</p></section>
   <section class="card about-card"><span class="icon-box">${icon('history')}</span><h3>Pencatatan data</h3><ul class="feature-list"><li>${icon('check')} Data terbaru dikirim setiap 5 menit.</li><li>${icon('check')} Riwayat disimpan saat data diterima, maksimal satu pembacaan per menit.</li><li>${icon('check')} Perubahan pompa tercatat jika teramati pada kiriman data.</li><li>${icon('check')} Semua tanggal dan waktu menggunakan WIB.</li><li>${icon('check')} Website hanya monitoring, tanpa kontrol pompa.</li></ul><p class="fine-print">Saat internet terputus, otomatisasi tetap berjalan. Data selama putus koneksi tidak diunggah ulang oleh firmware versi awal.</p></section></div>
-  <section class="care-strip">${icon('info')}<div><h3>Keterangan sensor</h3><p>Kalibrasi sensor tanah: basah 0–1100, lembap 1101–3199, dan kering 3200–4095 ADC. Perangkat dianggap offline setelah 12 menit tanpa kiriman. Website diperbarui otomatis setiap 1 menit.</p></div></section>`;
+  <section class="care-strip">${icon('info')}<div><h3>Keterangan sensor</h3><p>Kalibrasi sensor tanah: basah 0–1100, lembap 1101–3199, dan kering 3200–4095 ADC. Perangkat dianggap offline setelah 5 menit 30 detik tanpa kiriman. Website diperbarui otomatis setiap 10 detik.</p></div></section>`;
 }
 
 function render() {
@@ -318,7 +319,7 @@ shell();
 void load();
 setInterval(() => {
   if (!document.hidden && !document.activeElement?.matches('input, [role="slider"]')) void load();
-}, 60_000);
+}, 10_000);
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js').catch(() => { /* Monitoring tetap berfungsi jika pemasangan PWA gagal. */ }); });
 }

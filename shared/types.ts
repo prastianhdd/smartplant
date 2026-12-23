@@ -32,7 +32,7 @@ export function soilState(adc: number): 'Kering' | 'Lembap' | 'Basah' {
 }
 
 export function deviceOnline(recordedAt: number | undefined, now = Date.now()): boolean {
-  return recordedAt !== undefined && now - recordedAt >= 0 && now - recordedAt < 12 * 60_000;
+  return recordedAt !== undefined && now - recordedAt >= 0 && now - recordedAt < 330_000;
 }
 
 export function wibDate(timestamp = Date.now()): string {
